@@ -328,7 +328,7 @@ async def download_answers(
     responses = await asyncio.gather(*results)
     fetched_pages = await asyncio.gather(*[resp.text() for resp in responses])
 
-    for page_content in fetched_pages:
+    for page_content, resp in zip(fetched_pages, responses):
         html_soup2 = bs4.BeautifulSoup(page_content, "html.parser")
         grading = html_soup2.find_all("div", attrs={"data-js-grading-panel": True})
         is_v2 = False
@@ -338,7 +338,7 @@ async def download_answers(
         for grading_panel in grading:
             if is_v2:
                 logger.debug("Using grading scheme v2 for url: " + str(new_url))
-                grading_scheme_v2(main_tag, grading_panel, html_soup2)
+                grading_scheme_v2(main_tag, grading_panel, html_soup2, resp.url)
                 continue
 
             grading_scheme_v1(main_tag, grading_panel, new_url)
@@ -395,15 +395,26 @@ def grading_scheme_v1(main_tag: bs4.Tag, grading_panel: bs4.Tag, new_url: URL) -
 
 
 def grading_scheme_v2(
-    main_tag: bs4.Tag, grading_panel: bs4.Tag, full_page: bs4.BeautifulSoup
+    main_tag: bs4.Tag, grading_panel: bs4.Tag, full_page: bs4.BeautifulSoup, url: URL
 ) -> None:
-    for element_id in ["question-header", "subquestion-header", "criteria"]:
-        element = grading_panel.find(id=element_id)
-        if not element:
+    for element_query in [
+        "[id*=question]:not([id*=subquestion])",
+        "[id*=subquestion]",
+        "[id*=criteria][id*=submission]",
+    ]:
+        elements = grading_panel.select(element_query)
+        if len(elements) == 0:
+            logger.warning(
+                Fore.YELLOW
+                + f"No elements found for query: {element_query} in grading panel. Skipping. For {url=}"
+            )
             continue
-        with open("test3.html", "w", encoding="utf-8") as f:
-            f.write(str(grading_panel.prettify()))
-        if element_id == "subquestion-header":
+        elif len(elements) > 1:
+            logger.warning(
+                f"Multiple elements found for query: {element_query} in grading panel. Taking the first one. For {url=}"
+            )
+        element = elements[0]
+        if "subquestion" in element_query:
             current_question = full_page.find(
                 "div", attrs={"class": "question-button-indicator"}
             )
@@ -414,7 +425,8 @@ def grading_scheme_v2(
                     element.insert(
                         0,
                         bs4.BeautifulSoup(
-                            f'<div class="text-semi-bold mr-3"> {number} </div>'
+                            f'<div class="text-semi-bold mr-3"> {number} </div>',
+                            features="html.parser",
                         ),
                     )
         main_tag.append(element)
