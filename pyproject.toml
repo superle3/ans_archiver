@@ -5,7 +5,7 @@ build-backend = "uv_build"
 
 [project]
 name = "ans-archiver"
-version = "0.2.2"
+version = "0.2.3"
 description = "Web-scraper for downloading assignment submissions from the ANS (ans.app) assesment platform."
 readme = "README.md"
 requires-python = "==3.12.*"
